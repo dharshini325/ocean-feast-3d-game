@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ocean Feast — 3D Shaded Underwater Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ocean-deep: #031525;
+      --ocean-mid: #083b5c;
+      --ocean-glow: #18a5c9;
+      --glass-bg: rgba(5, 25, 45, 0.62);
+      --glass-border: rgba(145, 238, 255, 0.24);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--ocean-deep);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #ecfeff;
+    }
+
+    .font-display {
+      font-family: 'Fredoka', 'Inter', sans-serif;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #gameCanvas:active {
+      cursor: grabbing;
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 14px 40px rgba(0, 12, 26, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .btn-ocean {
+      background: linear-gradient(135deg, #06b6d4 0%, #0284c7 55%, #1d4ed8 100%);
+      border: 1px solid rgba(186, 230, 253, 0.45);
+      box-shadow: 0 6px 20px rgba(2, 132, 199, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .btn-ocean:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.08);
+      box-shadow: 0 10px 26px rgba(14, 165, 233, 0.6);
+    }
+
+    .btn-ocean:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .btn-ghost {
+      background: rgba(12, 48, 76, 0.65);
+      border: 1px solid rgba(165, 243, 252, 0.25);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(18, 72, 112, 0.85);
+      transform: translateY(-1px);
+    }
+
+    .hud-pill {
+      background: rgba(4, 24, 43, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(125, 211, 252, 0.25);
+      box-shadow: 0 6px 18px rgba(0, 10, 22, 0.35);
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .animate-float {
+      animation: floatSlow 3.4s ease-in-out infinite;
+    }
+
+    /* Custom subtle scrollbar for compact screens */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(125, 211, 252, 0.3);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main Responsive High-DPI 3D-Shaded Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top HUD Bar -->
+  <header id="hudBar" class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-2.5 sm:p-4">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <!-- Left Metrics: Points, Growth Bar, Score, Lives -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 pointer-events-auto">
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-2">
+          <span class="text-xs uppercase tracking-wider text-cyan-200/80 font-semibold">Size / Pts</span>
+          <span id="hudPoints" class="font-display text-lg sm:text-xl font-bold text-amber-300 tabular-nums">10</span>
+        </div>
+
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-2.5 min-w-[145px] sm:min-w-[195px]">
+          <div class="flex-1">
+            <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-cyan-200/80 font-semibold mb-1">
+              <span>Growth</span>
+              <span id="hudGrowthLabel" class="text-emerald-300">King @ 220</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-900/90 overflow-hidden border border-cyan-300/20">
+              <div id="hudGrowthBar" class="h-full rounded-full bg-gradient-to-r from-cyan-400 via-emerald-300 to-amber-300 transition-all duration-200" style="width: 4.5%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1.5">
+          <span class="text-xs uppercase tracking-wider text-cyan-200/80 font-semibold">Score</span>
+          <span id="hudScore" class="font-display text-lg sm:text-xl font-bold text-white tabular-nums">0</span>
+        </div>
+
+        <div id="hudLives" class="hud-pill rounded-2xl px-3 py-1.5 flex items-center gap-1" aria-label="Lives">
+          <!-- Hearts rendered dynamically -->
+        </div>
+      </div>
+
+      <!-- Right Controls: Sound, Pause, Restart -->
+      <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <button id="btnSound" class="btn-ghost rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-cyan-100 flex items-center gap-1.5" title="Toggle Web Audio">
+          <span id="soundIcon">🔊</span>
+          <span class="hidden sm:inline">Sound</span>
+        </button>
+        <button id="btnPause" class="btn-ghost rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-cyan-100 flex items-center gap-1.5" title="Pause / Resume (P)">
+          <span id="pauseIcon">⏸</span>
+          <span class="hidden sm:inline">Pause</span>
+        </button>
+        <button id="btnRestart" class="btn-ghost rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-amber-200 flex items-center gap-1.5" title="Restart Game">
+          <span>↻</span>
+          <span class="hidden sm:inline">Restart</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Subtle Tanglish / Encouragement Toast -->
+  <div id="toastBanner" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-all duration-300 -translate-y-2">
+    <div class="glass-panel rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium text-cyan-100 flex items-center gap-2">
+      <span class="text-amber-300">✦</span>
+      <span id="toastText">Semma start! Eat smaller fish to grow!</span>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <section id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-slate-950/55 backdrop-blur-sm overflow-y-auto">
+    <div class="glass-panel rounded-3xl max-w-3xl w-full p-5 sm:p-7 my-auto custom-scroll max-h-[94vh] overflow-y-auto">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-cyan-200/15 pb-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-300/30 text-cyan-200 text-xs font-semibold mb-2">
+            <span>🌊 3D-Shaded Underwater Arcade</span>
+            <span class="text-amber-300">• Kadal Virundhu</span>
+          </div>
+          <h1 class="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white drop-shadow">
+            Ocean <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-teal-200 to-amber-300">Feast</span>
+          </h1>
+          <p class="text-cyan-100/85 text-sm mt-1">
+            Start at <strong class="text-amber-300">10 pts</strong>, chase smaller fish, dodge bigger predators, and become the <strong class="text-emerald-300">Ocean King (220 pts)</strong>!
+          </p>
+        </div>
+        <button id="btnStart" class="btn-ocean font-display text-lg sm:text-xl font-bold text-white rounded-2xl px-7 py-3.5 shrink-0 animate-float">
+          Dive In ▶
+        </button>
+      </div>
+
+      <!-- Visual Point-Tier Legend -->
+      <div class="mt-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs uppercase tracking-wider font-bold text-cyan-200/90">Marine Roster & Point Tiers</h2>
+          <span class="text-[11px] text-cyan-200/70">Green = Edible • Red = Threat</span>
+        </div>
+        <div id="legendGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          <!-- Populated dynamically with mini 3D canvas previews -->
+        </div>
+      </div>
+
+      <!-- Controls & Rules Footer -->
+      <div class="mt-4 pt-3.5 border-t border-cyan-200/15 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-cyan-100/85">
+        <div class="rounded-2xl bg-slate-900/55 border border-cyan-300/15 p-3">
+          <div class="font-semibold text-cyan-200 mb-0.5">🎮 Steering</div>
+          WASD / Arrow Keys or Mouse & Touch Drag with smooth 3D banking.
+        </div>
+        <div class="rounded-2xl bg-slate-900/55 border border-cyan-300/15 p-3">
+          <div class="font-semibold text-emerald-300 mb-0.5">🍽️ Feast Rule</div>
+          Eat fish with <strong>pts ≤ yours</strong> to grow. Bigger fish cost 1 life.
+        </div>
+        <div class="rounded-2xl bg-slate-900/55 border border-cyan-300/15 p-3">
+          <div class="font-semibold text-amber-300 mb-0.5">🐚 Bonus Pearls</div>
+          Glowing pearls boost Score & +4 pts without changing rules.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause Overlay -->
+  <section id="pauseOverlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center">
+      <div class="text-4xl mb-2">🫧</div>
+      <h2 class="font-display text-3xl font-bold text-white">Paused</h2>
+      <p class="text-cyan-100/80 text-sm mt-1">Konjam rest eduthukonga! Ready when you are.</p>
+      <div class="mt-5 flex flex-col gap-2.5">
+        <button id="btnResume" class="btn-ocean font-display text-lg font-bold text-white rounded-2xl py-3">
+          Resume Feast
+        </button>
+        <button id="btnPauseRestart" class="btn-ghost font-semibold text-cyan-100 rounded-2xl py-2.5 text-sm">
+          Restart Run
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Over / Victory Overlay -->
+  <section id="endOverlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center">
+      <div id="endBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2 bg-amber-400/20 text-amber-200 border border-amber-300/30">
+        👑 OCEAN KING
+      </div>
+      <h2 id="endTitle" class="font-display text-3xl sm:text-4xl font-bold text-white">Ocean King!</h2>
+      <p id="endSubtitle" class="text-cyan-100/85 text-sm mt-1.5">
+        Kalakkiteenga! You ruled the deep reef.
+      </p>
+
+      <div class="grid grid-cols-3 gap-2.5 my-5">
+        <div class="rounded-2xl bg-slate-900/60 border border-cyan-300/15 p-3">
+          <div class="text-[11px] uppercase text-cyan-200/70">Final Pts</div>
+          <div id="endPoints" class="font-display text-2xl font-bold text-amber-300">220</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/60 border border-cyan-300/15 p-3">
+          <div class="text-[11px] uppercase text-cyan-200/70">Score</div>
+          <div id="endScore" class="font-display text-2xl font-bold text-white">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/60 border border-cyan-300/15 p-3">
+          <div class="text-[11px] uppercase text-cyan-200/70">Eaten</div>
+          <div id="endEaten" class="font-display text-2xl font-bold text-emerald-300">0</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btnContinueEndless" class="hidden flex-1 rounded-2xl py-3 px-4 font-display font-bold text-slate-950 bg-gradient-to-r from-amber-300 to-emerald-300 hover:brightness-105 transition">
+          Continue Endless ∞
+        </button>
+        <button id="btnPlayAgain" class="btn-ocean flex-1 font-display text-lg font-bold text-white rounded-2xl py-3 px-4">
+          Play Again
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * OCEAN FEAST — Self-Contained 3D-Shaded HTML5 Canvas Game
+     * Architectural Overview:
+     * 1. AudioEngine: Subtle Web Audio API synthesizer for pops, bubbles, chomps, pearls, hit, and victory fanfare.
+     * 2. Species Roster: 6 distinct marine species + Bonus Pearl with point ranges & behavioral traits.
+     * 3. 3D-Shaded Procedural Renderer: Multi-layered gradients, rim lighting, specular highlights, articulated
+     *    fins, undulating waves, volumetric god-rays, parallax kelp, seabed stones, open pearl shells, and conch shells.
+     * 4. Simulation Loop: Fixed-clamped delta time, responsive high-DPI canvas, forgiving hitboxes, spring growth,
+     *    screen shake, bite rings, floating "+pts" popups, and progressive spawn pacing.
+     */
+
+    // =========================================================================
+    // 1. WEB AUDIO ENGINE (No external assets)
+    // =========================================================================
+    class AudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      unlock() {
+        if (!this.enabled) return;
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        } catch (_) {}
+      }
+
+      playBubble(baseFreq = 420, duration = 0.11, volume = 0.08) {
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.1, now + duration);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      playEat(isBig = false) {
+        this.unlock();
+        this.playBubble(isBig ? 260 : 380, 0.12, 0.1);
+        setTimeout(() => this.playBubble(isBig ? 410 : 590, 0.09, 0.07), 45);
+      }
+
+      playPearl() {
+        this.unlock();
+        this.playBubble(660, 0.14, 0.09);
+        setTimeout(() => this.playBubble(880, 0.16, 0.08), 70);
+        setTimeout(() => this.playBubble(1180, 0.18, 0.06), 140);
+      }
+
+      playHit() {
+        this.unlock();
+        if (!this.enabled || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(62, now + 0.28);
+
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.32);
+        } catch (_) {}
+      }
+
+      playVictory() {
+        this.unlock();
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, i) => {
+          setTimeout(() => this.playBubble(f, 0.24, 0.09), i * 110);
+        });
+      }
+    }
+
+    const audio = new AudioEngine();
+
+    // =========================================================================
+    // 2. SPECIES ROSTER & CONSTANTS
+    // =========================================================================
+    const OCEAN_KING_POINTS = 220;
+    const INITIAL_POINTS = 10;
+    const INITIAL_LIVES = 3;
+
+    const SPECIES = {
+      fry: {
+        id: 'fry',
+        name: 'Tiny Fry',
+        range: [5, 9],
+        baseSize: 20,
+        speed: [78, 130],
+        palette: { body: '#38bdf8', dark: '#0369a1', highlight: '#e0f2fe', fin: '#7dd3fc' },
+        weightEarly: 0.72,
+        weightMid: 0.26,
+        weightLate: 0.1
+      },
+      seahorse: {
+        id: 'seahorse',
+        name: 'Seahorse',
+        range: [12, 18],
+        baseSize: 30,
+        speed: [48, 76],
+        palette: { body: '#fbbf24', dark: '#b45309', highlight: '#fef3c7', fin: '#fde68a' },
+        weightEarly: 0.2,
+        weightMid: 0.22,
+        weightLate: 0.1
+      },
+      salmon: {
+        id: 'salmon',
+        name: 'Salmon',
+        range: [18, 28],
+        baseSize: 38,
+        speed: [85, 138],
+        palette: { body: '#fb7185', dark: '#9f1239', highlight: '#ffe4e6', fin: '#fda4af' },
+        weightEarly: 0.08,
+        weightMid: 0.25,
+        weightLate: 0.18
+      },
+      jellyfish: {
+        id: 'jellyfish',
+        name: 'Jellyfish',
+        range: [26, 38],
+        baseSize: 42,
+        speed: [36, 66],
+        palette: { body: '#c084fc', dark: '#6b21a8', highlight: '#f3e8ff', fin: '#e879f9' },
+        weightEarly: 0,
+        weightMid: 0.14,
+        weightLate: 0.2
+      },
+      eel: {
+        id: 'eel',
+        name: 'Moray Eel',
+        range: [40, 65],
+        baseSize: 54,
+        speed: [72, 118],
+        palette: { body: '#34d399', dark: '#065f46', highlight: '#d1fae5', fin: '#6ee7b7' },
+        weightEarly: 0,
+        weightMid: 0.09,
+        weightLate: 0.22
+      },
+      shark: {
+        id: 'shark',
+        name: 'Reef Shark',
+        range: [80, 160],
+        baseSize: 78,
+        speed: [92, 148],
+        palette: { body: '#64748b', dark: '#1e293b', highlight: '#f1f5f9', fin: '#94a3b8' },
+        weightEarly: 0,
+        weightMid: 0.04,
+        weightLate: 0.2
+      }
+    };
+
+    const SPECIES_ORDER = ['fry', 'seahorse', 'salmon', 'jellyfish', 'eel', 'shark'];
+
+    // =========================================================================
+    // 3. 3D-SHADED PROCEDURAL CREATURE & SEABED RENDERER
+    // =========================================================================
+    function draw3DFish(ctx, opts) {
+      const {
+        species,
+        x,
+        y,
+        size,
+        dir = 1, // 1 = right, -1 = left
+        tilt = 0, // pitch/roll radians
+        time = 0,
+        phase = 0,
+        isPlayer = false,
+        blinkAlpha = 1,
+        chaseGlow = false
+      } = opts;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha *= blinkAlpha;
+
+      // Subtle 3D foreshortening & flip
+      const scaleX = dir * (0.94 + Math.cos(time * 3.5 + phase) * 0.04);
+      const scaleY = 1;
+      ctx.scale(scaleX, scaleY);
+      ctx.rotate(dir === -1 ? -tilt : tilt);
+
+      const t = time * 6.5 + phase;
+      const pal = species.palette;
+
+      // Soft ambient rim glow for player or shark chase
+      if (isPlayer) {
+        const aura = ctx.createRadialGradient(0, 0, size * 0.15, 0, 0, size * 1.15);
+        aura.addColorStop(0, 'rgba(103, 232, 249, 0.28)');
+        aura.addColorStop(1, 'rgba(103, 232, 249, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (chaseGlow) {
+        const aura = ctx.createRadialGradient(0, 0, size * 0.2, 0, 0, size * 1.2);
+        aura.addColorStop(0, 'rgba(248, 113, 113, 0.22)');
+        aura.addColorStop(1, 'rgba(248, 113, 113, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (species.id === 'jellyfish') {
+        draw3DJellyfish(ctx, size, t, pal);
+        ctx.restore();
+        return;
+      }
+
+      if (species.id === 'seahorse') {
+        draw3DSeahorse(ctx, size, t, pal);
+        ctx.restore();
+        return;
+      }
+
+      if (species.id === 'eel') {
+        draw3DEel(ctx, size, t, pal);
+        ctx.restore();
+        return;
+      }
+
+      // Standard & Predator 3D Fish (Fry, Salmon, Shark, Player)
+      const tailWag = Math.sin(t * 1.35) * size * 0.22;
+      const finWave = Math.sin(t * 1.1 + 0.8) * size * 0.12;
+      const isShark = species.id === 'shark';
+      const bodyLen = size * (isShark ? 1.28 : 1.05);
+      const bodyHeight = size * (isShark ? 0.56 : 0.52);
+
+      // Grounded drop shadow for depth
+      ctx.save();
+      ctx.translate(0, bodyHeight * 0.35);
+      ctx.fillStyle = 'rgba(1, 12, 24, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(-bodyLen * 0.08, 0, bodyLen * 0.65, bodyHeight * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Tail fin (articulated)
+      const tailGrad = ctx.createLinearGradient(-bodyLen * 1.15, 0, -bodyLen * 0.55, 0);
+      tailGrad.addColorStop(0, pal.fin);
+      tailGrad.addColorStop(1, pal.dark);
+      ctx.fillStyle = tailGrad;
+      ctx.beginPath();
+      ctx.moveTo(-bodyLen * 0.65, 0);
+      ctx.quadraticCurveTo(-bodyLen * 1.02, -bodyHeight * 0.72 + tailWag, -bodyLen * 1.24, -bodyHeight * 0.82 + tailWag * 1.35);
+      ctx.quadraticCurveTo(-bodyLen * 0.96, tailWag * 0.5, -bodyLen * 1.22, bodyHeight * 0.82 + tailWag * 1.35);
+      ctx.quadraticCurveTo(-bodyLen * 0.98, bodyHeight * 0.65 + tailWag, -bodyLen * 0.65, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dorsal fin (3D shaded)
+      ctx.fillStyle = pal.fin;
+      ctx.beginPath();
+      ctx.moveTo(-bodyLen * 0.25, -bodyHeight * 0.65);
+      ctx.quadraticCurveTo(bodyLen * 0.06, -bodyHeight * (isShark ? 1.48 : 1.18) + finWave * 0.4, bodyLen * 0.34, -bodyHeight * 0.52);
+      ctx.closePath();
+      ctx.fill();
+
+      // Main 3D-shaded torso (lathe-like vertical gradient + subsurface belly)
+      const bodyGrad = ctx.createLinearGradient(0, -bodyHeight * 0.95, 0, bodyHeight * 0.95);
+      bodyGrad.addColorStop(0, pal.highlight);
+      bodyGrad.addColorStop(0.22, pal.body);
+      bodyGrad.addColorStop(0.72, pal.dark);
+      bodyGrad.addColorStop(1, isPlayer ? '#ecfeff' : '#cbd5e1');
+
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.moveTo(bodyLen * 0.88, 0);
+      ctx.bezierCurveTo(bodyLen * 0.55, -bodyHeight * 1.02, -bodyLen * 0.42, -bodyHeight * 0.92, -bodyLen * 0.75, 0);
+      ctx.bezierCurveTo(-bodyLen * 0.42, bodyHeight * 0.92, bodyLen * 0.55, bodyHeight * 1.02, bodyLen * 0.88, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Specular highlight strip along upper 3D ridge
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = Math.max(1.2, size * 0.055);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bodyLen * 0.52, -bodyHeight * 0.54);
+      ctx.quadraticCurveTo(0, -bodyHeight * 0.74, -bodyLen * 0.48, -bodyHeight * 0.42);
+      ctx.stroke();
+
+      // Species markings (shark gills & stripes, salmon spots, player racing stripe)
+      if (isShark) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+        ctx.lineWidth = Math.max(1.5, size * 0.04);
+        for (let g = 0; g < 3; g++) {
+          const gx = bodyLen * (0.28 - g * 0.09);
+          ctx.beginPath();
+          ctx.moveTo(gx, -bodyHeight * 0.25);
+          ctx.quadraticCurveTo(gx - 3, 0, gx, bodyHeight * 0.28);
+          ctx.stroke();
+        }
+      } else if (species.id === 'salmon') {
+        ctx.fillStyle = 'rgba(136, 19, 55, 0.35)';
+        for (let s = -2; s <= 1; s++) {
+          ctx.beginPath();
+          ctx.arc(bodyLen * s * 0.16, -bodyHeight * 0.22, size * 0.05, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (isPlayer) {
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.8)';
+        ctx.lineWidth = Math.max(1.8, size * 0.07);
+        ctx.beginPath();
+        ctx.moveTo(bodyLen * 0.45, -bodyHeight * 0.05);
+        ctx.quadraticCurveTo(-bodyLen * 0.1, -bodyHeight * 0.2, -bodyLen * 0.65, 0);
+        ctx.stroke();
+      }
+
+      // Pectoral side fin (3D translucent)
+      const pecGrad = ctx.createRadialGradient(0, 0, 1, bodyLen * 0.05, bodyHeight * 0.55, size * 0.45);
+      pecGrad.addColorStop(0, 'rgba(255,255,255,0.65)');
+      pecGrad.addColorStop(1, pal.fin);
+      ctx.fillStyle = pecGrad;
+      ctx.beginPath();
+      ctx.moveTo(bodyLen * 0.16, bodyHeight * 0.14);
+      ctx.quadraticCurveTo(-bodyLen * 0.12, bodyHeight * 0.92 + finWave, -bodyLen * 0.35, bodyHeight * 0.45 + finWave * 0.6);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3D Shaded Eye
+      draw3DEye(ctx, bodyLen * 0.52, -bodyHeight * 0.18, Math.max(3.2, size * 0.15));
+
+      ctx.restore();
+    }
+
+    function draw3DEye(ctx, x, y, r) {
+      ctx.save();
+      ctx.translate(x, y);
+      const sclera = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+      sclera.addColorStop(0, '#ffffff');
+      sclera.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = sclera;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(r * 0.18, 0, r * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-r * 0.18, -r * 0.28, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function draw3DJellyfish(ctx, size, t, pal) {
+      const pulse = Math.sin(t * 0.75) * 0.12;
+      const domeW = size * (0.72 + pulse * 0.5);
+      const domeH = size * (0.64 - pulse * 0.35);
+
+      // Trailing tentacles with wave
+      for (let i = -2; i <= 2; i++) {
+        const tx = i * domeW * 0.24;
+        const sway = Math.sin(t * 0.9 + i * 0.8) * size * 0.24;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(232, 121, 249, 0.75)' : 'rgba(243, 232, 255, 0.55)';
+        ctx.lineWidth = Math.max(1.5, size * 0.06);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, domeH * 0.15);
+        ctx.quadraticCurveTo(tx + sway * 0.6, domeH * 0.95, tx + sway, domeH * 1.65);
+        ctx.stroke();
+      }
+
+      // Translucent 3D Dome
+      const domeGrad = ctx.createRadialGradient(-domeW * 0.25, -domeH * 0.45, domeW * 0.08, 0, 0, domeW * 1.05);
+      domeGrad.addColorStop(0, pal.highlight);
+      domeGrad.addColorStop(0.45, pal.body);
+      domeGrad.addColorStop(1, pal.dark);
+
+      ctx.fillStyle = domeGrad;
+      ctx.beginPath();
+      ctx.moveTo(-domeW, domeH * 0.2);
+      ctx.bezierCurveTo(-domeW, -domeH * 1.15, domeW, -domeH * 1.15, domeW, domeH * 0.2);
+      ctx.quadraticCurveTo(domeW * 0.5, domeH * 0.02, 0, domeH * 0.24);
+      ctx.quadraticCurveTo(-domeW * 0.5, domeH * 0.02, -domeW, domeH * 0.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Inner bioluminescent core
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, -domeH * 0.28, domeW * 0.34, domeH * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function draw3DSeahorse(ctx, size, t, pal) {
+      const bob = Math.sin(t * 0.85) * size * 0.08;
+      ctx.translate(0, bob);
+
+      const grad = ctx.createLinearGradient(-size * 0.4, -size * 0.8, size * 0.5, size * 0.8);
+      grad.addColorStop(0, pal.highlight);
+      grad.addColorStop(0.5, pal.body);
+      grad.addColorStop(1, pal.dark);
+
+      // Curled tail
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = Math.max(3, size * 0.22);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, size * 0.25);
+      ctx.quadraticCurveTo(-size * 0.28, size * 0.72, -size * 0.52, size * 0.56);
+      ctx.arc(-size * 0.52, size * 0.38, size * 0.16, Math.PI * 0.5, Math.PI * 1.85);
+      ctx.stroke();
+
+      // Body & snout
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(size * 0.56, -size * 0.32); // snout tip
+      ctx.lineTo(size * 0.22, -size * 0.24);
+      ctx.quadraticCurveTo(size * 0.36, -size * 0.62, size * 0.06, -size * 0.64);
+      ctx.quadraticCurveTo(-size * 0.26, -size * 0.45, -size * 0.1, -size * 0.05);
+      ctx.quadraticCurveTo(-size * 0.25, size * 0.35, 0.05 * size, size * 0.36);
+      ctx.quadraticCurveTo(size * 0.28, size * 0.08, size * 0.24, -size * 0.14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fluttering dorsal fin
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.12, -size * 0.2);
+      ctx.quadraticCurveTo(-size * 0.45 + Math.sin(t * 2) * 4, -size * 0.05, -size * 0.14, size * 0.18);
+      ctx.closePath();
+      ctx.fill();
+
+      draw3DEye(ctx, size * 0.16, -size * 0.36, Math.max(2.6, size * 0.11));
+    }
+
+    function draw3DEel(ctx, size, t, pal) {
+      const segments = 14;
+      const totalLen = size * 1.95;
+      const pts = [];
+
+      for (let i = 0; i <= segments; i++) {
+        const frac = i / segments;
+        const px = totalLen * 0.5 - frac * totalLen;
+        const wave = Math.sin(t * 1.2 - frac * 5.2) * size * 0.24 * (0.35 + frac * 0.85);
+        const radius = size * (0.28 * (1 - frac * 0.72));
+        pts.push({ px, py: wave, radius });
+      }
+
+      // Draw from tail to head for 3D overlap
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const p = pts[i];
+        const g = ctx.createRadialGradient(p.px, p.py - p.radius * 0.35, p.radius * 0.15, p.px, p.py, p.radius * 1.15);
+        g.addColorStop(0, pal.highlight);
+        g.addColorStop(0.45, pal.body);
+        g.addColorStop(1, pal.dark);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.px, p.py, Math.max(1.8, p.radius), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const head = pts[0];
+      draw3DEye(ctx, head.px - size * 0.04, head.py - size * 0.08, Math.max(3, size * 0.11));
+    }
+
+    function draw3DStone(ctx, x, y, rx, ry, hue = 205) {
+      ctx.save();
+      ctx.translate(x, y);
+      const grad = ctx.createRadialGradient(-rx * 0.3, -ry * 0.45, rx * 0.1, 0, 0, rx * 1.1);
+      grad.addColorStop(0, `hsl(${hue}, 22%, 62%)`);
+      grad.addColorStop(0.65, `hsl(${hue}, 26%, 34%)`);
+      grad.addColorStop(1, `hsl(${hue}, 32%, 16%)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.1, -ry * 0.15, rx * 0.55, ry * 0.32, -0.2, Math.PI, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw3DConchShell(ctx, x, y, scale = 1, angle = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+
+      const grad = ctx.createLinearGradient(-26, -12, 26, 14);
+      grad.addColorStop(0, '#fde68a');
+      grad.addColorStop(0.45, '#fb923c');
+      grad.addColorStop(1, '#9a3412');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-26, 4);
+      ctx.quadraticCurveTo(-8, -18, 24, -6);
+      ctx.quadraticCurveTo(32, 6, 18, 14);
+      ctx.quadraticCurveTo(-4, 18, -26, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Spiral ridges
+      ctx.strokeStyle = 'rgba(255, 247, 237, 0.55)';
+      ctx.lineWidth = 1.4;
+      for (let i = -1; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-14 + i * 8, 2);
+        ctx.quadraticCurveTo(-2 + i * 8, -10, 14 + i * 6, 5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function draw3DPearlShell(ctx, x, y, scale = 1, time = 0, hasPearl = true) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      // Bottom shell
+      const bottomGrad = ctx.createLinearGradient(0, -4, 0, 20);
+      bottomGrad.addColorStop(0, '#f472b6');
+      bottomGrad.addColorStop(1, '#831843');
+      ctx.fillStyle = bottomGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Open top shell tilted back
+      const topGrad = ctx.createLinearGradient(0, -28, 0, 0);
+      topGrad.addColorStop(0, '#fbcfe8');
+      topGrad.addColorStop(1, '#be185d');
+      ctx.fillStyle = topGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 24, 11, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (hasPearl) {
+        const pulse = 1 + Math.sin(time * 4.2) * 0.08;
+        const glow = ctx.createRadialGradient(0, 2, 1, 0, 2, 24 * pulse);
+        glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        glow.addColorStop(0.45, 'rgba(165, 243, 252, 0.55)');
+        glow.addColorStop(1, 'rgba(165, 243, 252, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 2, 24 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pearlGrad = ctx.createRadialGradient(-3, -2, 1, 0, 2, 9.5);
+        pearlGrad.addColorStop(0, '#ffffff');
+        pearlGrad.addColorStop(0.65, '#e0f2fe');
+        pearlGrad.addColorStop(1, '#94a3b8');
+        ctx.fillStyle = pearlGrad;
+        ctx.beginPath();
+        ctx.arc(0, 2, 9 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function draw3DNavalCoral(ctx, x, y, scale, hue, time, phase) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      const sway = Math.sin(time * 1.4 + phase) * 3;
+
+      const drawBranch = (bx, by, len, ang, w) => {
+        const ex = bx + Math.cos(ang) * len + sway * 0.25;
+        const ey = by + Math.sin(ang) * len;
+        const grad = ctx.createLinearGradient(bx, by, ex, ey);
+        grad.addColorStop(0, `hsla(${hue}, 82%, 42%, 0.95)`);
+        grad.addColorStop(1, `hsla(${hue}, 92%, 68%, 0.98)`);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = w;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo((bx + ex) * 0.5 + sway * 0.4, (by + ey) * 0.5, ex, ey);
+        ctx.stroke();
+
+        // Tip bulb
+        ctx.fillStyle = `hsla(${hue}, 95%, 78%, 0.95)`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, w * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (len > 22) {
+          drawBranch(ex, ey, len * 0.66, ang - 0.48, w * 0.68);
+          drawBranch(ex, ey, len * 0.66, ang + 0.46, w * 0.68);
+        }
+      };
+
+      drawBranch(0, 0, 44, -Math.PI / 2, 11);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 4. GAME STATE & SIMULATION
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildSeabedProps();
+    }
+
+    // Ambient seabed & margin framing props
+    let seabedProps = [];
+    let kelpColumns = [];
+    let bubbles = [];
+
+    function buildSeabedProps() {
+      const floorY = viewH - 22;
+      seabedProps = [];
+      kelpColumns = [];
+
+      // Left & Right decorative corals, stones, shells
+      const propCount = Math.max(8, Math.floor(viewW / 145));
+      for (let i = 0; i < propCount; i++) {
+        const px = (i / (propCount - 1)) * viewW;
+        const typeRoll = i % 4;
+        if (typeRoll === 0) {
+          seabedProps.push({ kind: 'coral', x: px, y: floorY, scale: 0.65 + (i % 3) * 0.22, hue: (i * 57) % 360, phase: i * 0.9 });
+        } else if (typeRoll === 1) {
+          seabedProps.push({ kind: 'stone', x: px + 18, y: floorY + 6, rx: 24 + (i % 3) * 10, ry: 12 + (i % 2) * 5, hue: 202 + (i % 4) * 8 });
+        } else if (typeRoll === 2) {
+          seabedProps.push({ kind: 'shell', x: px - 12, y: floorY + 4, scale: 0.72, hasPearl: i % 6 === 2 });
+        } else {
+          seabedProps.push({ kind: 'conch', x: px + 8, y: floorY + 5, scale: 0.68, angle: ((i % 2) ? 1 : -1) * 0.14 });
+        }
+      }
+
+      // Edge-framing taller corals on left/right margins
+      seabedProps.push({ kind: 'coral', x: 24, y: viewH * 0.76, scale: 0.95, hue: 340, phase: 0.3 });
+      seabedProps.push({ kind: 'coral', x: viewW - 24, y: viewH * 0.72, scale: 1.0, hue: 16, phase: 1.8 });
+
+      // Swaying kelp columns
+      const kelpCount = Math.max(6, Math.floor(viewW / 210));
+      for (let k = 0; k < kelpCount; k++) {
+        kelpColumns.push({
+          x: (k + 0.5) * (viewW / kelpCount) + (Math.random() - 0.5) * 40,
+          segments: 6 + Math.floor(Math.random() * 5),
+          segH: 26 + Math.random() * 14,
+          phase: Math.random() * Math.PI * 2,
+          hue: 148 + Math.random() * 28,
+          layer: k % 2 === 0 ? 0.55 : 0.9
+        });
+      }
+
+      if (bubbles.length === 0) {
+        for (let b = 0; b < 38; b++) {
+          bubbles.push({
+            x: Math.random() * viewW,
+            y: Math.random() * viewH,
+            r: 1.5 + Math.random() * 5.2,
+            speed: 22 + Math.random() * 48,
+            wobble: Math.random() * Math.PI * 2,
+            alpha: 0.15 + Math.random() * 0.35
+          });
+        }
+      }
+    }
+
+    const state = {
+      mode: 'start', // 'start' | 'playing' | 'paused' | 'victory' | 'gameover'
+      endless: false,
+      victoryShown: false,
+      elapsed: 0,
+      spawnTimer: 0,
+      pearlTimer: 5.5,
+      score: 0,
+      eatenCount: 0,
+      lives: INITIAL_LIVES,
+      shakeTime: 0,
+      shakeMag: 0,
+      toastTimer: 0
+    };
+
+    const player = {
+      x: viewW * 0.5,
+      y: viewH * 0.45,
+      vx: 0,
+      vy: 0,
+      points: INITIAL_POINTS,
+      visualScale: 1,
+      targetScale: 1,
+      dir: 1,
+      tilt: 0,
+      invulnTimer: 0,
+      phase: 0,
+      pointerActive: false,
+      pointerX: 0,
+      pointerY: 0
+    };
+
+    let fishList = [];
+    let pearls = [];
+    let particles = [];
+    let popups = [];
+    let biteRings = [];
+
+    const keys = new Set();
+
+    function getPlayerRadius() {
+      const base = 17 + Math.pow(player.points, 0.56) * 2.55;
+      return base * player.visualScale;
+    }
+
+    function resetGame(keepEndless = false) {
+      state.mode = 'playing';
+      state.endless = keepEndless;
+      state.victoryShown = keepEndless;
+      state.elapsed = 0;
+      state.spawnTimer = 0.2;
+      state.pearlTimer = 4.5;
+      state.score = 0;
+      state.eatenCount = 0;
+      state.lives = INITIAL_LIVES;
+      state.shakeTime = 0;
+      state.shakeMag = 0;
+
+      player.x = viewW * 0.5;
+      player.y = viewH * 0.46;
+      player.vx = 0;
+      player.vy = 0;
+      player.points = INITIAL_POINTS;
+      player.visualScale = 1;
+      player.targetScale = 1;
+      player.dir = 1;
+      player.tilt = 0;
+      player.invulnTimer = 0;
+      player.pointerActive = false;
+
+      fishList = [];
+      pearls = [];
+      particles = [];
+      popups = [];
+      biteRings = [];
+
+      // Seed initial friendly low-point fish
+      for (let i = 0; i < 8; i++) {
+        spawnFish(true);
+      }
+
+      hideAllOverlays();
+      updateHUD();
+      showToast('Semma start! Chase smaller fish to grow!');
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastText').textContent = msg;
+      banner.classList.remove('opacity-0', '-translate-y-2');
+      banner.classList.add('opacity-100', 'translate-y-0');
+      state.toastTimer = 2.6;
+    }
+
+    function hideAllOverlays() {
+      document.getElementById('startOverlay').classList.add('hidden');
+      document.getElementById('pauseOverlay').classList.add('hidden');
+      document.getElementById('endOverlay').classList.add('hidden');
+    }
+
+    function openEndOverlay(isVictory) {
+      state.mode = isVictory ? 'victory' : 'gameover';
+      const overlay = document.getElementById('endOverlay');
+      const badge = document.getElementById('endBadge');
+      const title = document.getElementById('endTitle');
+      const subtitle = document.getElementById('endSubtitle');
+      const btnEndless = document.getElementById('btnContinueEndless');
+
+      if (isVictory) {
+        badge.textContent = '👑 OCEAN KING';
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2 bg-amber-400/20 text-amber-200 border border-amber-300/35';
+        title.textContent = 'Ocean King!';
+        subtitle.textContent = 'Kalakkiteenga! You conquered the deep reef.';
+        btnEndless.classList.remove('hidden');
+        audio.playVictory();
+      } else {
+        badge.textContent = '🌊 GAME OVER';
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2 bg-rose-500/20 text-rose-200 border border-rose-300/35';
+        title.textContent = 'Out of Lives!';
+        subtitle.textContent = 'Paravala! Watch the red point tags and dive again.';
+        btnEndless.classList.add('hidden');
+      }
+
+      document.getElementById('endPoints').textContent = player.points;
+      document.getElementById('endScore').textContent = state.score;
+      document.getElementById('endEaten').textContent = state.eatenCount;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    }
+
+    function updateHUD() {
+      document.getElementById('hudPoints').textContent = player.points;
+      document.getElementById('hudScore').textContent = state.score;
+
+      const pct = Math.min(100, Math.max(4, (player.points / OCEAN_KING_POINTS) * 100));
+      document.getElementById('hudGrowthBar').style.width = `${pct}%`;
+      document.getElementById('hudGrowthLabel').textContent =
+        player.points >= OCEAN_KING_POINTS ? 'KING ∞' : `King @ ${OCEAN_KING_POINTS}`;
+
+      const livesEl = document.getElementById('hudLives');
+      livesEl.innerHTML = '';
+      for (let i = 0; i < INITIAL_LIVES; i++) {
+        const span = document.createElement('span');
+        span.textContent = i < state.lives ? '❤️' : '🖤';
+        span.className = 'text-sm sm:text-base transition-transform duration-200';
+        livesEl.appendChild(span);
+      }
+    }
+
+    // =========================================================================
+    // 5. SPAWNING & AI
+    // =========================================================================
+    function pickSpecies(earlyOnly = false) {
+      if (earlyOnly || state.elapsed < 6.5) {
+        return Math.random() < 0.78 ? SPECIES.fry : SPECIES.seahorse;
+      }
+
+      const tier = state.elapsed < 22 || player.points < 35 ? 'weightMid' : 'weightLate';
+      const pool = SPECIES_ORDER.map((id) => {
+        const sp = SPECIES[id];
+        let w = sp[tier];
+        // Slight fairness bias so edible fish always exist
+        if (sp.range[0] > player.points * 1.65 && !state.endless) {
+          w *= 0.45;
+        }
+        return { sp, w };
+      });
+
+      const total = pool.reduce((acc, item) => acc + item.w, 0);
+      let r = Math.random() * total;
+      for (const item of pool) {
+        r -= item.w;
+        if (r <= 0) return item.sp;
+      }
+      return SPECIES.fry;
+    }
+
+    function spawnFish(earlyOnly = false) {
+      const sp = pickSpecies(earlyOnly);
+      const fromLeft = Math.random() < 0.5;
+      const pts = sp.range[0] + Math.floor(Math.random() * (sp.range[1] - sp.range[0] + 1));
+      const speed = sp.speed[0] + Math.random() * (sp.speed[1] - sp.speed[0]);
+      const depthScale = 0.8 + Math.random() * 0.45;
+      const size = sp.baseSize * depthScale;
+      const margin = 70;
+      const y = margin + Math.random() * Math.max(120, viewH - margin * 2.5);
+      const x = fromLeft ? -size * 1.5 : viewW + size * 1.5;
+
+      fishList.push({
+        species: sp,
+        points: pts,
+        x,
+        y,
+        vx: fromLeft ? speed : -speed,
+        vy: 0,
+        dir: fromLeft ? 1 : -1,
+        size,
+        radius: size * 0.48,
+        phase: Math.random() * Math.PI * 2,
+        tilt: 0
+      });
+    }
+
+    function spawnPearl() {
+      const fromLeft = Math.random() < 0.5;
+      pearls.push({
+        x: fromLeft ? -24 : viewW + 24,
+        y: 90 + Math.random() * Math.max(100, viewH - 210),
+        vx: (fromLeft ? 1 : -1) * (34 + Math.random() * 24),
+        phase: Math.random() * Math.PI * 2,
+        radius: 15
+      });
+    }
+
+    function spawnBurst(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+        const spd = 45 + Math.random() * 145;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.8,
+          r: 2.5 + Math.random() * 4.5,
+          color
+        });
+      }
+    }
+
+    function addPopup(x, y, text, color = '#fde047') {
+      popups.push({ x, y, text, color, life: 1.05, vy: -52 });
+    }
+
+    // =========================================================================
+    // 6. UPDATE LOOP
+    // =========================================================================
+    function update(dt) {
+      state.elapsed += dt;
+      if (state.toastTimer > 0) {
+        state.toastTimer -= dt;
+        if (state.toastTimer <= 0) {
+          const banner = document.getElementById('toastBanner');
+          banner.classList.remove('opacity-100', 'translate-y-0');
+          banner.classList.add('opacity-0', '-translate-y-2');
+        }
+      }
+
+      if (state.shakeTime > 0) {
+        state.shakeTime = Math.max(0, state.shakeTime - dt);
+      }
+
+      // Ambient bubbles always drift
+      for (const b of bubbles) {
+        b.y -= b.speed * dt;
+        b.wobble += dt * 2.2;
+        b.x += Math.sin(b.wobble) * 14 * dt;
+        if (b.y < -20) {
+          b.y = viewH + 20;
+          b.x = Math.random() * viewW;
+        }
+      }
+
+      if (state.mode !== 'playing') return;
+
+      // Player steering (Keyboard + Pointer drag)
+      let ix = 0;
+      let iy = 0;
+      if (keys.has('ArrowLeft') || keys.has('KeyA')) ix -= 1;
+      if (keys.has('ArrowRight') || keys.has('KeyD')) ix += 1;
+      if (keys.has('ArrowUp') || keys.has('KeyW')) iy -= 1;
+      if (keys.has('ArrowDown') || keys.has('KeyS')) iy += 1;
+
+      const maxSpeed = 315 + Math.min(90, player.points * 0.25);
+
+      if (ix !== 0 || iy !== 0) {
+        const len = Math.hypot(ix, iy);
+        ix /= len;
+        iy /= len;
+        player.vx += (ix * maxSpeed - player.vx) * Math.min(1, dt * 10);
+        player.vy += (iy * maxSpeed - player.vy) * Math.min(1, dt * 10);
+      } else if (player.pointerActive) {
+        const dx = player.pointerX - player.x;
+        const dy = player.pointerY - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8) {
+          const desiredSpeed = Math.min(maxSpeed * 1.15, dist * 5.2);
+          const tx = (dx / dist) * desiredSpeed;
+          const ty = (dy / dist) * desiredSpeed;
+          player.vx += (tx - player.vx) * Math.min(1, dt * 9);
+          player.vy += (ty - player.vy) * Math.min(1, dt * 9);
+        } else {
+          player.vx *= Math.pow(0.08, dt);
+          player.vy *= Math.pow(0.08, dt);
+        }
+      } else {
+        player.vx *= Math.pow(0.04, dt);
+        player.vy *= Math.pow(0.04, dt);
+      }
+
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+
+      const pRad = getPlayerRadius();
+      player.x = Math.max(pRad * 0.7, Math.min(viewW - pRad * 0.7, player.x));
+      player.y = Math.max(66 + pRad * 0.4, Math.min(viewH - 46 - pRad * 0.4, player.y));
+
+      // Smooth horizontal flip & 3D banking tilt
+      if (Math.abs(player.vx) > 14) {
+        const targetDir = player.vx > 0 ? 1 : -1;
+        player.dir += (targetDir - player.dir) * Math.min(1, dt * 12);
+      }
+      const targetTilt = Math.max(-0.35, Math.min(0.35, (player.vy / maxSpeed) * 0.34));
+      player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 10);
+
+      // Spring growth animation
+      player.visualScale += (player.targetScale - player.visualScale) * Math.min(1, dt * 8.5);
+      if (player.invulnTimer > 0) {
+        player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+      }
+
+      // Spawn pacing
+      state.spawnTimer -= dt;
+      const targetCap = Math.min(28, 13 + Math.floor(state.elapsed / 5));
+      if (state.spawnTimer <= 0 && fishList.length < targetCap) {
+        spawnFish(false);
+        state.spawnTimer = state.elapsed < 6 ? 0.85 : Math.max(0.42, 0.92 - state.elapsed * 0.008);
+      }
+
+      state.pearlTimer -= dt;
+      if (state.pearlTimer <= 0 && pearls.length < 2) {
+        spawnPearl();
+        state.pearlTimer = 9 + Math.random() * 6;
+      }
+
+      // Update fish & check collisions
+      for (let i = fishList.length - 1; i >= 0; i--) {
+        const f = fishList[i];
+        f.phase += dt * 3.5;
+
+        // Species movement patterns
+        if (f.species.id === 'seahorse') {
+          f.vy = Math.sin(f.phase * 1.1) * 26;
+        } else if (f.species.id === 'jellyfish') {
+          f.vy = Math.cos(f.phase * 0.8) * 22;
+        } else if (f.species.id === 'eel') {
+          f.vy = Math.sin(f.phase * 1.6) * 34;
+        } else if (f.species.id === 'shark' && f.points > player.points) {
+          // Subtle chase behavior when shark is a threat
+          const dx = player.x - f.x;
+          const dy = player.y - f.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 320 && dist > 1) {
+            f.vy += (dy / dist) * 115 * dt;
+            f.vx += (dx / dist) * 35 * dt;
+          }
+        }
+
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        f.y = Math.max(68, Math.min(viewH - 68, f.y));
+        f.dir = f.vx >= 0 ? 1 : -1;
+        f.tilt = Math.max(-0.28, Math.min(0.28, f.vy * 0.003));
+
+        // Forgiving hitbox (0.76 multiplier)
+        const dist = Math.hypot(player.x - f.x, player.y - f.y);
+        const hitDist = (pRad * 0.78 + f.radius * 0.76);
+
+        if (dist < hitDist) {
+          if (f.points <= player.points) {
+            // Eat fish!
+            const gain = Math.max(2, Math.round(f.points * 0.55));
+            player.points += gain;
+            state.score += f.points * 10;
+            state.eatenCount += 1;
+            player.targetScale = 1.16;
+            setTimeout(() => { player.targetScale = 1.0; }, 140);
+
+            spawnBurst(f.x, f.y, f.species.palette.highlight, 12);
+            biteRings.push({ x: f.x, y: f.y, r: f.radius * 0.5, maxR: f.radius * 2.1, alpha: 0.9 });
+            addPopup(f.x, f.y - 10, `+${gain} pts`, '#4ade80');
+            audio.playEat(f.points >= 40);
+
+            fishList.splice(i, 1);
+            updateHUD();
+
+            if (player.points >= OCEAN_KING_POINTS && !state.victoryShown) {
+              state.victoryShown = true;
+              openEndOverlay(true);
+              return;
+            }
+          } else if (player.invulnTimer <= 0) {
+            // Player takes damage
+            state.lives -= 1;
+            player.invulnTimer = 1.45;
+            state.shakeTime = 0.35;
+            state.shakeMag = 10;
+            spawnBurst(player.x, player.y, '#fb7185', 16);
+            addPopup(player.x, player.y - 14, 'OUCH! -1 ❤️', '#fda4af');
+            audio.playHit();
+            updateHUD();
+
+            if (state.lives <= 0) {
+              openEndOverlay(false);
+              return;
+            }
+          }
+          continue;
+        }
+
+        // Remove offscreen fish
+        if ((f.vx > 0 && f.x > viewW + 170) || (f.vx < 0 && f.x < -170)) {
+          fishList.splice(i, 1);
+        }
+      }
+
+      // Bonus pearls
+      for (let i = pearls.length - 1; i >= 0; i--) {
+        const p = pearls[i];
+        p.x += p.vx * dt;
+        p.phase += dt * 3;
+        p.y += Math.sin(p.phase) * 18 * dt;
+
+        const dist = Math.hypot(player.x - p.x, player.y - p.y);
+        if (dist < pRad * 0.8 + p.radius) {
+          player.points += 4;
+          state.score += 120;
+          spawnBurst(p.x, p.y, '#fef08a', 14);
+          addPopup(p.x, p.y - 12, '+4 pts • Pearl!', '#fde047');
+          audio.playPearl();
+          pearls.splice(i, 1);
+          updateHUD();
+          continue;
+        }
+
+        if ((p.vx > 0 && p.x > viewW + 80) || (p.vx < 0 && p.x < -80)) {
+          pearls.splice(i, 1);
+        }
+      }
+
+      // Particles, bite rings, popups
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= Math.pow(0.25, dt);
+        pt.vy *= Math.pow(0.25, dt);
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = biteRings.length - 1; i >= 0; i--) {
+        const br = biteRings[i];
+        br.r += (br.maxR - br.r) * Math.min(1, dt * 11);
+        br.alpha -= dt * 2.6;
+        if (br.alpha <= 0) biteRings.splice(i, 1);
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y += pop.vy * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+    }
+
+    // =========================================================================
+    // 7. RENDER LOOP
+    // =========================================================================
+    function render() {
+      ctx.save();
+
+      // Screen shake on damage
+      if (state.shakeTime > 0) {
+        const mag = state.shakeMag * (state.shakeTime / 0.35);
+        ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+      }
+
+      // Deep ocean gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, viewH);
+      bg.addColorStop(0, '#094f78');
+      bg.addColorStop(0.45, '#062f4d');
+      bg.addColorStop(0.85, '#03192c');
+      bg.addColorStop(1, '#02101d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Animated volumetric god-rays
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let r = 0; r < 5; r++) {
+        const baseX = (r / 4) * viewW + Math.sin(state.elapsed * 0.35 + r * 1.4) * 55;
+        const rayGrad = ctx.createLinearGradient(baseX, 0, baseX + 90, viewH * 0.85);
+        rayGrad.addColorStop(0, 'rgba(125, 211, 252, 0.14)');
+        rayGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.04)');
+        rayGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(baseX - 45, 0);
+        ctx.lineTo(baseX + 45, 0);
+        ctx.lineTo(baseX + 210, viewH * 0.9);
+        ctx.lineTo(baseX - 20, viewH * 0.9);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Swaying kelp columns (parallax)
+      for (const k of kelpColumns) {
+        let curX = k.x;
+        let curY = viewH - 18;
+        ctx.strokeStyle = `hsla(${k.hue}, 62%, ${26 * k.layer + 12}%, ${0.42 * k.layer})`;
+        ctx.lineWidth = 10 * k.layer;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(curX, curY);
+        for (let s = 1; s <= k.segments; s++) {
+          const sway = Math.sin(state.elapsed * 1.2 + k.phase + s * 0.55) * 14 * k.layer;
+          curX += sway *
